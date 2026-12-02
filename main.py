@@ -1,45 +1,59 @@
 #!/usr/bin/env python3
-"""Write the entry text to entry.txt.
+"""Emit the slogan chosen for the make.fun one-line slogan contest.
 
-Entry for make.fun's "One-Line Slogan for make.fun".
-Deterministic: a fixed text, no network, no randomness, no clock.
+The winning line is assembled from its three beats plus the platform
+name, sanity-checked, and then dropped into the output directory as
+``entry.txt``. Nothing here depends on the clock, the network, or any
+random source, so repeated runs always produce the same bytes.
 """
+
 import os
-from pathlib import Path
 
-LINE = 'Build it, enter it, win it: make.fun.'
-TEXT = LINE + "\n"
-MAX_CHARS = 140
-
-
-def validate(text: str) -> None:
-    body = text[:-1] if text.endswith("\n") else text
-    if not (1 <= len(body) <= MAX_CHARS):
-        raise ValueError("entry length out of range")
-    if not body.strip():
-        raise ValueError("entry must not be only whitespace")
-    if "\n" in body or "\r" in body:
-        raise ValueError("entry must be a single line")
+# The slogan, kept as pieces so the rhythm of the line stays visible:
+# three short imperatives in a row, then the name of the site itself.
+BEATS = ("Build it", "enter it", "win it")
+SITE = "make.fun."
+LIMIT = 140  # contest ceiling for a single-line entry, in characters
 
 
-def slogan_profile(text: str) -> dict:
-    body = text[:-1] if text.endswith("\n") else text
-    return {
-        "characters": len(body),
-        "names_the_platform": body.endswith("make.fun."),
-        "has_triplet_arc": all(w in body for w in ("Build it", "enter it", "win it")),
-        "stays_short": len(body) <= 40,
-    }
+def render_line() -> str:
+    """Join the beats and the site name into the finished slogan."""
+    return ", ".join(BEATS) + ": " + SITE
 
-def main() -> None:
-    validate(TEXT)
-    profile = slogan_profile(TEXT)
-    if not all(profile[key] for key in ("names_the_platform", "has_triplet_arc", "stays_short")):
-        raise ValueError("slogan lost its platform name, its triplet arc, or its brevity")
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_bytes(TEXT.encode("utf-8"))
+
+def check_line(line: str) -> None:
+    """Refuse to ship anything that is not one tidy line of text.
+
+    The checks mirror the contest rules in plain form: some text must
+    exist, it must fit under the character ceiling, and it must be a
+    single line with no padding or stray control characters.
+    """
+    complaints = []
+    if not line:
+        complaints.append("nothing to submit")
+    if len(line) > LIMIT:
+        complaints.append(f"{len(line)} characters is over the {LIMIT} limit")
+    if line != line.strip():
+        complaints.append("leading or trailing spaces present")
+    if any(ch in line for ch in "\n\r\t"):
+        complaints.append("line breaks or tabs present")
+    if complaints:
+        raise SystemExit("bad slogan: " + "; ".join(complaints))
+
+
+def destination() -> str:
+    """Where the grader expects the entry file to land."""
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, "entry.txt")
+
+
+def run() -> None:
+    line = render_line()
+    check_line(line)
+    with open(destination(), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(line + "\n")
 
 
 if __name__ == "__main__":
-    main()
+    run()
